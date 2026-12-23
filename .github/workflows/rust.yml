@@ -21,25 +21,22 @@ jobs:
         toolchain: ["stable", "beta", "nightly"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
       - name: Install the Rust toolchain
-        uses: actions-rs/toolchain@v1
-        id: toolchain
+        uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.toolchain }}
           components: rustfmt, clippy
-          override: true
-          default: true
 
       - name: Perform rustfmt checks.
         run: cargo fmt -- --check
 
       - name: Attempt to restore the compiled artifacts from cache
-        uses: actions/cache@v1
+        uses: actions/cache@v4
         with:
           path: target
-          key: ${{ matrix.os }}-${{ steps.toolchain.outputs.rustc_hash }}-build-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.os }}-${{ matrix.toolchain }}-build-${{ hashFiles('Cargo.lock') }}
 
       - name: Perform clippy checks.
         run: cargo clippy --all-features --verbose
@@ -48,25 +45,22 @@ jobs:
     name: Testing
     strategy:
       matrix:
-        os: ["ubuntu-18.04"]
+        os: ["ubuntu-latest"]
         toolchain: ["stable", "beta", "nightly"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
       - name: Install the Rust toolchain
-        uses: actions-rs/toolchain@v1
-        id: toolchain
+        uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.toolchain }}
-          override: true
-          default: true
 
       - name: Attempt to restore the compiled artifacts from cache
-        uses: actions/cache@v1
+        uses: actions/cache@v4
         with:
           path: target
-          key: ${{ matrix.os }}-${{ steps.toolchain.outputs.rustc_hash }}-build-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.os }}-${{ matrix.toolchain }}-build-${{ hashFiles('Cargo.lock') }}
 
       - name: Build
         id: build
@@ -83,20 +77,25 @@ jobs:
     runs-on: "ubuntu-latest"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Install stable toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+        uses: dtolnay/rust-toolchain@stable
+
+      # The archived actions-rs/tarpaulin action looks for a release asset
+      # with content type `application/gzip`, but current cargo-tarpaulin
+      # releases publish `application/x-gtar` assets, so it fails with
+      # "Couldn't find a release tarball containing binaries". Install the
+      # official prebuilt binary directly instead.
+      - name: Install cargo-tarpaulin
+        run: |
+          curl -sSfL "https://github.com/xd009642/tarpaulin/releases/download/0.39.0/cargo-tarpaulin-x86_64-unknown-linux-gnu.tar.gz" | tar xzf - -C "$HOME/.cargo/bin"
+          cargo tarpaulin --version
 
       - name: Run cargo-tarpaulin
-        uses: actions-rs/tarpaulin@v0.1
-        with:
-          args: "--verbose --ignored --exclude-files *test* --exclude-files *py*"
+        run: cargo tarpaulin --verbose --all-features --ignored --exclude-files '*test*' --exclude-files '*py*' --out Xml
 
       - name: Upload to codecov.io
-        uses: codecov/codecov-action@v1
+        uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
